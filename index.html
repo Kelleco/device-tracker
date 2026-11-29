@@ -294,6 +294,7 @@ async function sync(){
     }
   }catch(e){
     if(e&&e.name==="SyntaxError")syncErr="That URL didn't answer like the Device Tracker script. Check it in Options.";
+    else if(navigator.onLine&&e&&e.name!=="AbortError")syncErr="Can't reach the Sheet script. Check the deployment is set to Who has access: Anyone, and the URL ends in /exec.";
     else offline=true;
     scheduleRetry();
   }
@@ -344,7 +345,7 @@ function renderSync(){
   const n=Object.keys(outbox).length;
   $("syncState").textContent=mode!=="sheet"?"Not connected. Entries are saved on this phone only."
     :connected?`Connected${lastSync?" · last synced "+new Date(lastSync).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"}):""}${n?` · ${n} waiting`:""}`
-    :syncErr||"Connecting…";
+    :syncErr||(offline?"No signal. Will connect when you are back online.":busy?"Connecting…":"Not connected yet. Tap Sync now.");
   $("syncOff").style.display=mode==="sheet"?"":"none";
 }
 $("syncForm").addEventListener("submit",e=>{
