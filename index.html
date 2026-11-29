@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Device Tracker</title>
+<meta name="description" content="Log pest control device locations while touring a site.">
+<meta name="theme-color" content="#15181b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Devices">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: practical field tool, used one-handed on site, often after hours.
+   IDEA: a surveyor's tag sheet clipped to a site plan; each device is a numbered tag.
+   PICTURE: the big device number and its grid reference, like a stencilled tag.
+   COLOUR and TYPE: white / near-black, concrete grey fields, signal orange accent; Barlow Condensed + Barlow.
+   LAYOUT: one calm column, sticky tag header, bottom tab bar for Entry / Table / Totals. */
+:root{color-scheme:light dark;--bg:light-dark(#f4f4f1,#121416);--card:light-dark(#ffffff,#1c1f22);--ink:light-dark(#15181b,#eef0f1);--mute:light-dark(#5f666c,#9aa2a8);--line:light-dark(#d9dbd6,#30353a);--field:light-dark(#ebece8,#262a2e);--acc:#e8502a;--acc-ink:#fff;--ok:light-dark(#2d7a4f,#5cc28a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+h1,h2,.num{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0}
+.wrap{max-width:640px;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) max(4vw,14px,env(safe-area-inset-right)) 16px max(4vw,14px,env(safe-area-inset-left))}
+.tag{background:var(--ink);color:var(--bg);border-radius:14px;padding:16px 18px;display:flex;align-items:center;gap:14px;position:relative;overflow:hidden}
+.tag::before{content:"";position:absolute;left:14px;top:50%;width:14px;height:14px;margin-top:-7px;border-radius:50%;background:var(--bg);box-shadow:inset 0 0 0 3px var(--acc)}
+.tag .num{font-size:clamp(38px,11vw,52px);padding-left:26px;flex:1}
+.status{font-size:13px;color:var(--mute);margin:8px 2px 0;min-height:20px}
+.status.ok{color:var(--ok)}.status.warn{color:var(--acc);font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:14px}
+label,.lab{display:block;font-weight:600;font-size:15px;margin:0 0 6px}
+.field+.field{margin-top:18px}
+.row{display:flex;gap:8px}
+select,input,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:48px;width:100%}
+textarea{min-height:88px;resize:vertical}
+select:focus,input:focus,textarea:focus,button:focus-visible,.dial:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+button{font:inherit;font-weight:600;min-height:48px;border-radius:10px;border:1px solid var(--line);background:var(--field);color:var(--ink);padding:0 14px;cursor:pointer}
+button.sq{min-width:48px;padding:0;font-size:24px;line-height:1}
+button.pri{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+button:disabled{opacity:.4;cursor:default}
+.add{display:none;gap:8px;margin-top:8px}.add.on{display:flex}
+.dials{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.dialbox{position:relative;background:var(--field);border:1px solid var(--line);border-radius:10px}
+.dialbox::after{content:"";position:absolute;left:50%;top:4px;bottom:4px;width:46px;margin-left:-23px;border:2px solid var(--acc);border-radius:8px;pointer-events:none}
+.dial{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:0 calc(50% - 23px);height:60px;align-items:center;mask-image:linear-gradient(90deg,transparent,#000 28%,#000 72%,transparent)}
+.dial::-webkit-scrollbar{display:none}
+.dial span{flex:none;width:46px;text-align:center;scroll-snap-align:center;font-family:"Barlow Condensed";font-weight:700;font-size:28px;color:var(--mute);cursor:pointer;user-select:none}
+.dial span.sel{color:var(--ink)}
+.dialcap{font-size:13px;color:var(--mute);text-align:center;margin-top:4px}
+.nav{display:grid;grid-template-columns:1fr 1.4fr;gap:10px;margin-top:14px}
+.nav button{min-height:56px;font-size:17px}
+.danger{margin-top:14px;text-align:center}
+.link{background:none;border:0;color:var(--mute);text-decoration:underline;min-height:44px;font-weight:500}
+.confirm{display:none;background:var(--card);border:1px solid var(--acc);border-radius:12px;padding:12px;margin-top:8px;text-align:left}.confirm.on{display:block}
+.confirm p{margin:0 0 10px}
+.tabs{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+.tabs button{border:0;border-radius:0;background:none;min-height:64px;color:var(--mute);font-size:15px}
+.tabs button[aria-current=page]{color:var(--ink);box-shadow:inset 0 3px 0 var(--acc)}
+.view{display:none}.view.on{display:block}
+h2{font-size:34px;margin:4px 0 4px}
+.sub{color:var(--mute);margin:0 0 12px}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.tools input{flex:1 1 180px}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:600;white-space:nowrap;position:sticky;top:0;background:var(--card)}
+tbody tr{cursor:pointer}tbody tr:hover,tbody tr:focus{background:var(--field);outline:none}
+td.n{font-family:"Barlow Condensed";font-weight:700;font-size:18px;white-space:nowrap}
+td.g{white-space:nowrap;font-weight:600}
+td.notes{max-width:220px;color:var(--mute);overflow-wrap:anywhere}
+.empty{padding:28px 16px;text-align:center;color:var(--mute)}
+.big{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.stat{background:var(--ink);color:var(--bg);border-radius:14px;padding:14px 16px}
+.stat .num{font-size:clamp(40px,12vw,60px)}
+.stat small{font-size:14px;opacity:.8}
+.bars{list-style:none;margin:0;padding:0}
+.bars li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.bars li:last-child{border-bottom:0}
+.bars .v{font-family:"Barlow Condensed";font-weight:700;font-size:22px;text-align:right}
+.bars .t{grid-column:1/-1;height:8px;background:var(--field);border-radius:4px;overflow:hidden}
+.bars .t i{display:block;height:100%;background:var(--acc);border-radius:4px}
+.msg{font-size:14px;margin-top:8px;color:var(--mute)}
+.gridbtn{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:56px;text-align:left;background:var(--field)}
+.gridbtn span{font-family:"Barlow Condensed";font-weight:700;font-size:28px}
+.gridbtn.unset span{font-family:Barlow;font-weight:500;font-size:16px;color:var(--mute)}
+.gridbtn small{color:var(--mute);font-weight:500;font-size:14px}
+.gridedit{display:none;margin-top:10px;padding:12px;border:2px solid var(--acc);border-radius:12px}.gridedit.on{display:block}
+.preview{margin:10px 0;text-align:center}.preview b{font-family:"Barlow Condensed";font-size:24px}
+.stepper{display:flex;gap:4px;flex:none}
+.stepper input{width:64px;text-align:center;padding:10px 4px;font-weight:600}
+th.q,td.q{text-align:right;white-space:nowrap}
+tfoot td{font-weight:700;border-bottom:0}
+.item{padding:10px 0;border-bottom:1px solid var(--line)}.item:first-child{padding-top:0}
+.irow{display:flex;align-items:center;gap:8px;margin-top:8px}
+.hm{font-size:14px;color:var(--mute)}
+.rm{margin-left:auto}
+.addrow{width:100%;margin-top:10px;border-style:dashed;background:none}
+.lvl{padding:12px 0;border-bottom:1px solid var(--line)}.lvl:last-child{border-bottom:0;padding-bottom:0}
+.lvlh{display:flex;justify-content:space-between;align-items:baseline;font-weight:700;font-size:17px}
+.lvlh .v{font-family:"Barlow Condensed";font-size:24px}
+.lvl .bars{padding-left:12px;border-left:3px solid var(--line);margin-top:4px}
+.lvl .bars li{padding:6px 0}.lvl .bars .v{font-size:18px}
+.oh{margin:0 0 6px;font-size:18px}
+.optlist{list-style:none;margin:0 0 12px;padding:0}
+.optlist li{display:flex;align-items:center;gap:4px;padding:6px 0;border-bottom:1px solid var(--line)}
+.optlist li span{flex:1;font-weight:500;overflow-wrap:break-word;padding-right:4px}
+button.sq.sm{min-width:42px;min-height:44px;font-size:18px}
+button.ed{min-height:44px;padding:0 10px;font-size:14px}
+.optlist li.editing{gap:6px}.optlist li.editing input{flex:1;min-height:44px}.optlist li.editing button{min-height:44px;padding:0 10px}
+.optadd .msg{margin:6px 0 0;min-height:1.2em}
+</style>
+</head>
+<body>
+
+<main>
+<section class="view on" id="v-entry" aria-label="Location entry">
+<div class="wrap">
+  <div class="tag"><div class="num" id="tagNum">Location 001</div></div>
+  <p class="status" id="status" aria-live="polite">Connecting…</p>
+
+  <div class="card">
+    <div class="field">
+      <label for="level">Levels</label>
+      <select id="level"></select>
+    </div>
+    <div class="field">
+      <label for="map">Map</label>
+      <select id="map"></select>
+    </div>
+    <div class="field">
+      <span class="lab" id="gridLab">Grid coordinates</span>
+      <button type="button" class="gridbtn" id="gridBtn" aria-expanded="false" aria-labelledby="gridLab gridVal"><span id="gridVal">Not set</span><small>Tap to change</small></button>
+      <div class="gridedit" id="gridEdit">
+      <div class="dials">
+        <div><div class="dialbox"><div class="dial" id="dialCol" tabindex="0" aria-label="Grid letter, use arrow keys"></div></div><div class="dialcap">Letter</div></div>
+        <div><div class="dialbox"><div class="dial" id="dialRow" tabindex="0" aria-label="Grid number, use arrow keys"></div></div><div class="dialcap">Number</div></div>
+      </div>
+      <p class="preview">New grid: <b id="gridTmp">A-1</b></p>
+      <div class="row"><button type="button" id="gridCancel" style="flex:1">Cancel</button><button type="button" class="pri" id="gridSet" style="flex:2">Set</button></div>
+      </div>
+    </div>
+    <div class="field">
+      <label for="notes">Notes</label>
+      <textarea id="notes" placeholder="e.g. Behind cool room door, left side"></textarea>
+    </div>
+    <div class="field">
+      <span class="lab">Devices</span>
+      <div id="items"></div>
+      <button type="button" id="addItem" class="addrow">+ Add another device</button>
+    </div>
+  </div>
+
+  <div class="nav">
+    <button type="button" id="prev">‹ Previous</button>
+    <button type="button" id="next" class="pri">Next location ›</button>
+  </div>
+  <div class="danger">
+    <button type="button" class="link" id="clearBtn">Clear this location</button>
+    <div class="confirm" id="clearConfirm"><p>Remove all data for <b id="clearName">Location 001</b>?</p><div class="row"><button type="button" id="clearNo">Keep it</button><button type="button" class="pri" id="clearYes">Remove</button></div></div>
+  </div>
+</div>
+</section>
+
+<section class="view" id="v-table" aria-label="All entries">
+<div class="wrap">
+  <h2>All entries</h2>
+  <p class="sub" id="tableSub">Tap a row to edit it.</p>
+  <div class="tools">
+    <input type="search" id="search" placeholder="Search level, map, device, notes" aria-label="Search entries">
+    <button type="button" class="pri" id="exportBtn">Export CSV</button>
+  </div>
+  <div class="scroll"><table>
+    <thead><tr><th>Location</th><th>Level</th><th>Map</th><th>Grid</th><th>Device</th><th class="q">Qty</th><th>Notes</th></tr></thead>
+    <tbody id="tbody"></tbody><tfoot id="tfoot"></tfoot>
+  </table><div class="empty" id="tableEmpty">No locations recorded yet.</div></div>
+  <p class="msg" id="exportMsg" aria-live="polite"></p>
+  <div class="danger" style="text-align:left">
+    <button type="button" class="link" id="resetBtn">Start a new site (clear all entries)</button>
+    <div class="confirm" id="resetConfirm"><p>Delete <b id="resetCount">all</b> entries? Export the CSV first if you need it. Your dropdown options are kept.</p><div class="row"><button type="button" id="resetNo">Cancel</button><button type="button" class="pri" id="resetYes">Delete all</button></div></div>
+  </div>
+</div>
+</section>
+
+<section class="view" id="v-totals" aria-label="Totals">
+<div class="wrap">
+  <h2>Totals</h2>
+  <p class="sub">Across every recorded location.</p>
+  <div class="big">
+    <div class="stat"><div class="num" id="totPages">0</div><small>Locations recorded</small></div>
+    <div class="stat"><div class="num" id="totTypes">0</div><small>Devices in total</small></div>
+  </div>
+  <div class="card"><h3 style="margin:0 0 4px;font-size:17px">By device</h3><ul class="bars" id="byType"></ul></div>
+  <div class="card"><h3 style="margin:0 0 4px;font-size:17px">Devices by level</h3><div id="byLevel"></div></div>
+</div>
+</section>
+<section class="view" id="v-options" aria-label="Options">
+<div class="wrap">
+  <h2>Options</h2>
+  <p class="sub">The choices in the dropdowns on the Entry page. Editing a choice updates every location that uses it. Removing a choice doesn't change locations already recorded.</p>
+  <div class="card">
+    <h3 class="oh">Levels</h3>
+    <ul class="optlist" id="opt-level"></ul>
+    <form class="optadd" data-k="level"><div class="row"><input placeholder="New level, e.g. Level 4" aria-label="New level, e.g. Level 4"><button type="submit" class="pri">Add</button></div><p class="msg" aria-live="polite"></p></form>
+  </div>
+  <div class="card">
+    <h3 class="oh">Map</h3>
+    <ul class="optlist" id="opt-map"></ul>
+    <form class="optadd" data-k="map"><div class="row"><input placeholder="New map, e.g. Map 10" aria-label="New map, e.g. Map 10"><button type="submit" class="pri">Add</button></div><p class="msg" aria-live="polite"></p></form>
+  </div>
+  <div class="card">
+    <h3 class="oh">Devices</h3>
+    <ul class="optlist" id="opt-type"></ul>
+    <form class="optadd" data-k="type"><div class="row"><input placeholder="New device type" aria-label="New device type"><button type="submit" class="pri">Add</button></div><p class="msg" aria-live="polite"></p></form>
+  </div>
+  <div class="card" id="sync">
+    <h3 class="oh">Google Sheet sync</h3>
+    <p class="sub" style="margin-bottom:10px">Paste the Web app URL and sync key from your Apps Script setup (see the README). Each phone needs this once.</p>
+    <form id="syncForm">
+      <label for="syncUrl">Web app URL</label>
+      <input id="syncUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec">
+      <label for="syncKey" style="margin-top:12px">Sync key</label>
+      <input id="syncKey" type="password" autocomplete="off" spellcheck="false" placeholder="The TOKEN you set in the script">
+      <div class="row" style="margin-top:12px;flex-wrap:wrap"><button type="submit" class="pri" style="flex:2">Save and connect</button><button type="button" id="syncNow" style="flex:1">Sync now</button></div>
+    </form>
+    <p class="msg" id="syncState" aria-live="polite"></p>
+    <button type="button" class="link" id="syncOff">Disconnect this phone</button>
+  </div>
+</div>
+</section>
+</main>
+
+<nav class="tabs" aria-label="Views">
+  <button type="button" data-view="entry" aria-current="page">Entry</button>
+  <button type="button" data-view="table">Table</button>
+  <button type="button" data-view="totals">Totals</button>
+  <button type="button" data-view="options">Options</button>
+</nav>
+
+<script>
+{
+const DEFAULTS={level:["Lower Basement","Upper Basement","Ground","Level 1","Level 2","Level 3","Attic"],map:["Map 7","Map 8","Map 9"],type:["T-Rex Connect","DualAutogate","Radar X Connect","LP Protecta","Lumnia Fly Light","Gateway"]};
+const COLS="ABCDEFGHIJKL".split(""),ROWS=Array.from({length:16},(_,i)=>String(i+1));
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pad=n=>String(n).padStart(3,"0");
+
+let options=JSON.parse(JSON.stringify(DEFAULTS));
+const devices=new Map(); // num -> record
+let cur=1, form=blank(), dirty=false, mode="local";
+
+function blank(){return{level:"",map:"",col:"",row:"",notes:"",items:[{type:"",qty:1}]}}
+function itemsOf(r){ // saved device lines with a type chosen; old records kept type/qty directly
+  const L=Array.isArray(r&&r.items)?r.items:(r&&r.type?[{type:r.type,qty:r.qty}]:[]);
+  return L.map(x=>({type:String((x&&x.type)||""),qty:clampQ(x&&x.qty!=null?x.qty:1)})).filter(x=>x.type);
+}
+function qtySum(r){return itemsOf(r).reduce((a,x)=>a+x.qty,0)}
+function hasData(r){return !!(r&&(r.level||r.map||r.notes||r.col||itemsOf(r).length))}
+
+/* ---------- storage: everything is saved on the phone first, then synced to the Google Sheet ---------- */
+const LS="devtracker.v1",OB="devtracker.outbox.v1",CFG="devtracker.sync.v1";
+function lsLoad(){try{const o=JSON.parse(localStorage.getItem(LS)||"{}");if(o.options)options=o.options;(o.devices||[]).forEach(d=>devices.set(d.num,d))}catch(e){}}
+function lsSave(){try{localStorage.setItem(LS,JSON.stringify({options,devices:[...devices.values()]}))}catch(e){}}
+let outbox={};try{outbox=JSON.parse(localStorage.getItem(OB)||"{}")||{}}catch(e){}
+function saveOutbox(){try{localStorage.setItem(OB,JSON.stringify(outbox))}catch(e){}}
+let cfg={url:"",token:""};try{cfg={...cfg,...JSON.parse(localStorage.getItem(CFG)||"{}")}}catch(e){}
+mode=cfg.url?"sheet":"local";
+let offline=!navigator.onLine,syncErr="",retryT=0,pushT=0,busy=false,again=false,connected=false,lastSync=0;
+
+function queueWrite(path,body){
+  outbox[path]=body;saveOutbox();lsSave();updateStatus();
+  if(mode==="sheet"){clearTimeout(pushT);pushT=setTimeout(sync,800)}
+}
+async function sync(){
+  if(mode!=="sheet")return;
+  if(busy){again=true;return}
+  busy=true;updateStatus();
+  const sent={};for(const [p,b] of Object.entries(outbox))sent[p]=JSON.stringify(b);
+  const ops=Object.keys(sent).map(p=>({path:p,body:outbox[p]}));
+  const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),25000);
+  try{
+    const res=ops.length
+      ?await fetch(cfg.url,{method:"POST",body:JSON.stringify({token:cfg.token,ops}),signal:ctl.signal}) // text/plain: no CORS preflight
+      :await fetch(cfg.url+(cfg.url.includes("?")?"&":"?")+"token="+encodeURIComponent(cfg.token),{signal:ctl.signal});
+    const data=await res.json();
+    if(!data.ok){syncErr=data.error==="Wrong sync key"?"Sync key doesn't match the Sheet. Check it in Options.":"Sheet error: "+data.error;connected=false}
+    else{
+      for(const p in sent)if(JSON.stringify(outbox[p])===sent[p])delete outbox[p];
+      saveOutbox();offline=false;syncErr="";connected=true;lastSync=Date.now();applyServer(data);
+    }
+  }catch(e){
+    if(e&&e.name==="SyntaxError")syncErr="That URL didn't answer like the Device Tracker script. Check it in Options.";
+    else offline=true;
+    scheduleRetry();
+  }
+  clearTimeout(to);busy=false;updateStatus();renderSync();
+  if(again){again=false;sync()}
+}
+function applyServer(data){
+  const keep=dirty?devices.get(cur):null;
+  devices.clear();
+  (data.locations||[]).forEach(d=>{const n=+d.num;if(!n)return;
+    devices.set(n,{num:n,level:String(d.level||""),map:String(d.map||""),col:String(d.col||""),row:String(d.row||""),notes:String(d.notes||""),items:itemsOf(d),updated:String(d.updated||"")})});
+  if(data.options&&(data.options.level.length||data.options.map.length||data.options.type.length))
+    options={level:data.options.level.map(String),map:data.options.map.map(String),type:data.options.type.map(String)};
+  else if(!outbox["config/options"])persistOptions(); // empty Sheet: send it this phone's choices
+  applyOutbox();if(keep)devices.set(cur,keep);
+  if(!dirty)load(cur);
+  fillAll();renderOptions();renderTable();renderTotals();lsSave();
+}
+function scheduleRetry(){clearTimeout(retryT);retryT=setTimeout(()=>{if(mode==="sheet")sync()},10000+Math.random()*5000)}
+addEventListener("online",()=>{offline=false;sync();updateStatus()});
+addEventListener("offline",()=>{offline=true;updateStatus()});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)sync()});
+setInterval(()=>{if(!document.hidden&&!busy&&mode==="sheet")sync()},30000); // pick up other phones' changes
+function applyOutbox(){ // keep unsynced phone changes on top of what the Sheet sends
+  for(const [p,body] of Object.entries(outbox)){
+    if(p==="config/options"){if(body)options={level:body.level.slice(),map:body.map.slice(),type:body.type.slice()};continue}
+    const n=+p.split("/")[1];if(!n)continue;
+    if(body===null)devices.delete(n);else devices.set(n,{...body,items:itemsOf(body)});
+  }
+}
+function persistDevice(num){queueWrite("devices/"+pad(num),devices.has(num)?JSON.parse(JSON.stringify(devices.get(num))):null)}
+function persistOptions(){queueWrite("config/options",{level:options.level.slice(),map:options.map.slice(),type:options.type.slice()})}
+
+/* ---------- status ---------- */
+function setStatus(t,cls){const s=$("status");s.textContent=t;s.className="status"+(cls?" "+cls:"")}
+function updateStatus(){
+  const n=Object.keys(outbox).length,ch=`${n} change${n===1?"":"s"}`;
+  if(mode!=="sheet"){setStatus("Saved on this phone only. Set up Google Sheet sync in Options.","ok");return}
+  if(syncErr){setStatus(syncErr+(n?` · ${ch} kept on this phone`:""),"warn");return}
+  if(!n){setStatus(connected&&!offline?"Synced with Google Sheet":offline?"No signal: showing the copy saved on this phone":"Connecting…",connected&&!offline?"ok":"");return}
+  if(offline){setStatus(`No signal: ${ch} saved on this phone, will sync automatically`,"warn");return}
+  setStatus(`Syncing ${ch}…`);
+}
+
+/* ---------- sync settings ---------- */
+function renderSync(){
+  $("syncUrl").value=cfg.url;$("syncKey").value=cfg.token;
+  const n=Object.keys(outbox).length;
+  $("syncState").textContent=mode!=="sheet"?"Not connected. Entries are saved on this phone only."
+    :connected?`Connected${lastSync?" · last synced "+new Date(lastSync).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"}):""}${n?` · ${n} waiting`:""}`
+    :syncErr||"Connecting…";
+  $("syncOff").style.display=mode==="sheet"?"":"none";
+}
+$("syncForm").addEventListener("submit",e=>{
+  e.preventDefault();const url=$("syncUrl").value.trim(),token=$("syncKey").value.trim();
+  if(!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)){$("syncState").textContent="Paste the Web app URL from Apps Script. It starts with https://script.google.com/";return}
+  if(!token){$("syncState").textContent="Enter the sync key you set in the script.";return}
+  cfg={url,token};try{localStorage.setItem(CFG,JSON.stringify(cfg))}catch(e){}
+  mode="sheet";connected=false;syncErr="";
+  if(!Object.keys(outbox).length)[...devices.keys()].forEach(persistDevice); // send entries made before connecting
+  $("syncState").textContent="Testing…";sync();
+});
+$("syncNow").addEventListener("click",()=>{if(mode==="sheet")sync()});
+$("syncOff").addEventListener("click",()=>{cfg={url:"",token:""};try{localStorage.removeItem(CFG)}catch(e){}mode="local";connected=false;syncErr="";updateStatus();renderSync()});
+
+/* ---------- selects ---------- */
+function fillSelect(k){
+  const sel=$(k),v=form[k];
+  const list=options[k].slice();if(v&&!list.includes(v))list.push(v);
+  sel.innerHTML=`<option value="">Select…</option>`+list.map(o=>`<option${o===v?" selected":""}>${esc(o)}</option>`).join("");
+}
+["level","map"].forEach(k=>{
+  $(k).addEventListener("change",e=>{form[k]=e.target.value;touch()});
+});
+function fillAll(){fillSelect("level");fillSelect("map");renderItems()}
+
+/* ---------- device lines ---------- */
+function renderItems(){
+  const n=form.items.length;
+  $("items").innerHTML=form.items.map((it,i)=>{
+    const list=options.type.slice();if(it.type&&!list.includes(it.type))list.push(it.type);
+    return `<div class="item" data-i="${i}"><select class="itype" aria-label="Device ${i+1}"><option value="">Select…</option>${list.map(o=>`<option${o===it.type?" selected":""}>${esc(o)}</option>`).join("")}</select>
+    <div class="irow"><span class="hm">How many</span><div class="stepper"><button type="button" class="sq" data-a="dn" aria-label="One fewer">−</button><input class="iqty" type="number" inputmode="numeric" min="1" max="999" value="${it.qty}" aria-label="How many, device ${i+1}"><button type="button" class="sq" data-a="up" aria-label="One more">+</button></div>${n>1?`<button type="button" class="sq rm" data-a="rm" aria-label="Remove device ${i+1}">×</button>`:""}</div></div>`}).join("");
+}
+$("items").addEventListener("change",e=>{
+  const box=e.target.closest(".item");if(!box)return;const it=form.items[+box.dataset.i];
+  if(e.target.classList.contains("itype")){it.type=e.target.value;touch()}
+  if(e.target.classList.contains("iqty")){const q=clampQ(e.target.value);e.target.value=q;if(it.qty!==q){it.qty=q;touch()}}
+});
+$("items").addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b)return;const box=b.closest(".item"),i=+box.dataset.i,it=form.items[i];
+  if(b.dataset.a==="rm"){form.items.splice(i,1);renderItems();touch();return}
+  const q=clampQ(it.qty+(b.dataset.a==="up"?1:-1));box.querySelector(".iqty").value=q;if(q!==it.qty){it.qty=q;touch()}
+});
+$("addItem").addEventListener("click",()=>{form.items.push({type:"",qty:1});renderItems();const s=$("items").querySelectorAll(".itype");s[s.length-1].focus()});
+
+/* ---------- options page ---------- */
+let editing=null; // {k,i}
+function renderOptions(){
+  ["level","map","type"].forEach(k=>{
+    const ul=$("opt-"+k),n=options[k].length;
+    ul.innerHTML=n?options[k].map((o,i)=>editing&&editing.k===k&&editing.i===i
+      ?`<li class="editing"><input class="ren" value="${esc(o)}" aria-label="New name for ${esc(o)}"><button type="button" class="pri" data-k="${k}" data-i="${i}" data-a="save">Save</button><button type="button" data-k="${k}" data-i="${i}" data-a="cancel">Cancel</button></li>`
+      :`<li><span>${esc(o)}</span><button type="button" class="sm ed" data-k="${k}" data-i="${i}" data-a="edit" aria-label="Edit ${esc(o)}">Edit</button><button type="button" class="sq sm" data-k="${k}" data-i="${i}" data-a="up" aria-label="Move ${esc(o)} up"${i?"":" disabled"}>↑</button><button type="button" class="sq sm" data-k="${k}" data-i="${i}" data-a="down" aria-label="Move ${esc(o)} down"${i<n-1?"":" disabled"}>↓</button><button type="button" class="sq sm" data-k="${k}" data-i="${i}" data-a="del" aria-label="Remove ${esc(o)}">×</button></li>`).join(""):`<li class="empty" style="display:block">No options yet. Add one below.</li>`;
+  });
+  const r=document.querySelector(".ren");if(r){r.focus();r.select()}
+}
+function renameOption(k,i,v){
+  const old=options[k][i],m=$("opt-"+k).parentElement.querySelector(".msg");
+  if(!v||v===old){editing=null;renderOptions();return}
+  if(options[k].some((o,j)=>j!==i&&o.toLowerCase()===v.toLowerCase())){m.textContent=`"${v}" is already in the list.`;return}
+  options[k][i]=v;editing=null;persistOptions();
+  let changed=0;
+  devices.forEach((r,num)=>{let hit=false;
+    if(k==="type"){const its=itemsOf(r).map(x=>x.type===old?(hit=true,{...x,type:v}):x);if(hit)r.items=its}
+    else if(r[k]===old){r[k]=v;hit=true}
+    if(hit){changed++;persistDevice(num)}});
+  if(k==="type")form.items.forEach(x=>{if(x.type===old)x.type=v});else if(form[k]===old)form[k]=v;
+  m.textContent=`Renamed "${old}" to "${v}"`+(changed?` on ${changed} location${changed>1?"s":""}.`:".");
+  renderOptions();fillAll();renderTable();renderTotals();
+}
+document.querySelectorAll(".optlist").forEach(ul=>{
+  ul.addEventListener("click",e=>{
+    const b=e.target.closest("button");if(!b)return;const k=b.dataset.k,i=+b.dataset.i,L=options[k],a=b.dataset.a;
+    if(a==="edit"){editing={k,i};renderOptions();return}
+    if(a==="cancel"){editing=null;renderOptions();return}
+    if(a==="save"){renameOption(k,i,b.parentElement.querySelector(".ren").value.trim());return}
+    if(a==="del")L.splice(i,1);
+    else{const j=a==="up"?i-1:i+1;if(j<0||j>=L.length)return;[L[i],L[j]]=[L[j],L[i]]}
+    editing=null;persistOptions();renderOptions();fillAll();renderTotals();
+  });
+  ul.addEventListener("keydown",e=>{if(!e.target.classList.contains("ren"))return;
+    if(e.key==="Enter"){e.preventDefault();e.target.parentElement.querySelector("[data-a=save]").click()}
+    if(e.key==="Escape"){editing=null;renderOptions()}});
+});
+document.querySelectorAll(".optadd").forEach(f=>f.addEventListener("submit",e=>{
+  e.preventDefault();const k=f.dataset.k,inp=f.querySelector("input"),v=inp.value.trim(),m=f.querySelector(".msg");
+  if(!v)return;
+  if(options[k].some(o=>o.toLowerCase()===v.toLowerCase())){m.textContent=`"${v}" is already in the list.`;return}
+  options[k].push(v);persistOptions();inp.value="";m.textContent=`Added "${v}".`;renderOptions();fillAll();inp.focus();
+}));
+$("notes").addEventListener("input",e=>{form.notes=e.target.value;touch()});
+
+/* ---------- dials (grid editor) ---------- */
+const tmp={col:"A",row:"1"};
+function makeDial(el,items,key){
+  el.innerHTML=items.map((v,i)=>`<span data-i="${i}">${v}</span>`).join("");
+  const spans=[...el.children];let t=0;
+  const mark=i=>spans.forEach((s,j)=>s.classList.toggle("sel",i===j));
+  const idx=()=>Math.max(0,Math.min(items.length-1,Math.round(el.scrollLeft/46)));
+  el.addEventListener("scroll",()=>{mark(idx());clearTimeout(t);t=setTimeout(()=>{tmp[key]=items[idx()];$("gridTmp").textContent=tmp.col+"-"+tmp.row},100)},{passive:true});
+  el.addEventListener("click",e=>{const s=e.target.closest("span");if(s)go(+s.dataset.i,true)});
+  el.addEventListener("keydown",e=>{const d=e.key==="ArrowRight"?1:e.key==="ArrowLeft"?-1:0;if(d){e.preventDefault();go(idx()+d,true)}});
+  function go(i,smooth){i=Math.max(0,Math.min(items.length-1,i));
+    if(!smooth){el.scrollLeft=i*46;mark(i)}
+    else el.scrollTo({left:i*46,behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth"})}
+  return {set:v=>{const i=Math.max(0,items.indexOf(v));tmp[key]=items[i];go(i,false)}};
+}
+const dCol=makeDial($("dialCol"),COLS,"col"),dRow=makeDial($("dialRow"),ROWS,"row");
+function gridText(r){return r.col&&r.row?r.col+"-"+r.row:""}
+function prevGrid(){for(let i=cur-1;i>=1;i--){const p=devices.get(i);if(p&&p.col&&p.row)return p}return{col:"A",row:"1"}}
+function openGrid(){
+  const src=form.col&&form.row?form:prevGrid();
+  $("gridEdit").classList.add("on");$("gridBtn").setAttribute("aria-expanded","true");
+  dCol.set(src.col);dRow.set(src.row);$("gridTmp").textContent=tmp.col+"-"+tmp.row;$("dialCol").focus({preventScroll:true});
+}
+function closeGrid(){$("gridEdit").classList.remove("on");$("gridBtn").setAttribute("aria-expanded","false")}
+$("gridBtn").addEventListener("click",()=>$("gridEdit").classList.contains("on")?closeGrid():openGrid());
+$("gridCancel").addEventListener("click",closeGrid);
+$("gridSet").addEventListener("click",()=>{form.col=tmp.col;form.row=tmp.row;closeGrid();touch()});
+
+/* ---------- quantity ---------- */
+const clampQ=v=>Math.max(1,Math.min(999,Math.round(+v)||1));
+
+/* ---------- entry page ---------- */
+function touch(){
+  dirty=true;devices.set(cur,{num:cur,level:form.level,map:form.map,col:form.col,row:form.row,notes:form.notes,items:form.items.map(x=>({type:x.type,qty:x.qty})),updated:new Date().toISOString()});
+  persistDevice(cur);paintTag();renderTable();renderTotals();
+}
+function paintTag(){
+  $("tagNum").textContent="Location "+pad(cur);
+  $("gridVal").textContent=gridText(form)||"Not set";$("gridBtn").classList.toggle("unset",!gridText(form));
+  $("prev").disabled=cur<=1;$("clearName").textContent="Location "+pad(cur);
+  $("clearBtn").style.visibility=devices.has(cur)?"visible":"hidden";
+}
+function load(num){
+  cur=num;dirty=false;$("clearConfirm").classList.remove("on");closeGrid();
+  const r=devices.get(num);
+  if(r){form={level:r.level||"",map:r.map||"",col:r.col||"",row:r.row||"",notes:r.notes||"",items:itemsOf(r)};if(!form.items.length)form.items=[{type:"",qty:1}]}
+  else{ // new page: carry Level, Map and Devices from the nearest earlier location
+    let p=null;for(let i=num-1;i>=1&&!p;i--)p=devices.get(i);
+    form=blank();if(p){form.level=p.level||"";form.map=p.map||"";const t=itemsOf(p)[0];if(t)form.items=[{type:t.type,qty:1}]}
+  }
+  fillAll();$("notes").value=form.notes;
+  paintTag();
+}
+$("prev").addEventListener("click",()=>{if(cur>1){load(cur-1);scrollTo(0,0)}});
+$("next").addEventListener("click",()=>{load(cur+1);scrollTo(0,0)});
+$("clearBtn").addEventListener("click",()=>$("clearConfirm").classList.add("on"));
+$("clearNo").addEventListener("click",()=>$("clearConfirm").classList.remove("on"));
+$("clearYes").addEventListener("click",()=>{devices.delete(cur);persistDevice(cur);load(cur);renderTable();renderTotals()});
+
+/* ---------- table ---------- */
+function sorted(){return [...devices.values()].filter(hasData).sort((a,b)=>a.num-b.num)}
+function renderTable(){
+  const q=$("search").value.trim().toLowerCase();
+  const all=sorted(),rows=all.filter(r=>!q||[r.level,r.map,itemsOf(r).map(x=>x.type).join(" "),r.notes,pad(r.num),r.col+r.row].join(" ").toLowerCase().includes(q));
+  $("tbody").innerHTML=rows.map(r=>`<tr tabindex="0" data-n="${r.num}"><td class="n">${pad(r.num)}</td><td>${esc(r.level)}</td><td>${esc(r.map)}</td><td class="g">${esc(gridText(r))}</td><td>${itemsOf(r).map(x=>esc(x.type)).join("<br>")}</td><td class="q">${itemsOf(r).map(x=>x.qty).join("<br>")}</td><td class="notes">${esc(r.notes)}</td></tr>`).join("");
+  const tq=rows.reduce((s,r)=>s+qtySum(r),0);
+  $("tfoot").innerHTML=rows.length?`<tr><td colspan="5">${rows.length} location${rows.length>1?"s":""}${q?" (filtered)":""}</td><td class="q">${tq}</td><td></td></tr>`:"";
+  $("tableEmpty").style.display=rows.length?"none":"block";
+  $("tableEmpty").textContent=all.length?"No entries match your search.":"No locations recorded yet.";
+  $("tableSub").textContent=all.length?`${all.length} location${all.length>1?"s":""} recorded. Tap a row to edit it.`:"Tap a row to edit it.";
+  $("resetCount").textContent=`all ${all.length}`;
+}
+$("search").addEventListener("input",renderTable);
+$("tbody").addEventListener("click",e=>{const tr=e.target.closest("tr");if(tr){show("entry");load(+tr.dataset.n)}});
+$("tbody").addEventListener("keydown",e=>{if(e.key==="Enter"){const tr=e.target.closest("tr");if(tr){show("entry");load(+tr.dataset.n)}}});
+
+/* ---------- CSV ---------- */
+function csv(){
+  const c=v=>{v=String(v??"");return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const lines=[["Location","Level","Map","Grid","Device","Qty","Notes","Last updated"].join(",")];
+  sorted().forEach(r=>{const its=itemsOf(r);(its.length?its:[{type:"",qty:""}]).forEach(x=>lines.push(["Location "+pad(r.num),r.level,r.map,gridText(r),x.type,x.qty,r.notes,r.updated||""].map(c).join(",")))});
+  return "﻿"+lines.join("\r\n");
+}
+$("exportBtn").addEventListener("click",async()=>{
+  const m=$("exportMsg");if(!sorted().length){m.textContent="Nothing to export yet.";return}
+  const d=new Date(),name=`locations-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}.csv`;
+  const blob=new Blob([csv()],{type:"text/csv"});
+  try{const f=new File([blob],name,{type:"text/csv"});
+    if(navigator.canShare&&navigator.canShare({files:[f]})&&matchMedia("(pointer:coarse)").matches){await navigator.share({files:[f],title:name});m.textContent="CSV shared.";return}}
+  catch(e){if(e&&e.name==="AbortError"){m.textContent="Export cancelled.";return}}
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);m.textContent="CSV downloaded.";
+});
+
+/* ---------- reset ---------- */
+$("resetBtn").addEventListener("click",()=>$("resetConfirm").classList.add("on"));
+$("resetNo").addEventListener("click",()=>$("resetConfirm").classList.remove("on"));
+$("resetYes").addEventListener("click",()=>{
+  const nums=[...devices.keys()];devices.clear();
+  nums.forEach(n=>queueWrite("devices/"+pad(n),null));lsSave();
+  $("resetConfirm").classList.remove("on");load(1);renderTable();renderTotals();
+});
+
+/* ---------- totals ---------- */
+function bars(el,counts,order){
+  const entries=Object.entries(counts).sort((a,b)=>order?order.indexOf(a[0])-order.indexOf(b[0]):b[1]-a[1]);
+  const max=Math.max(1,...entries.map(e=>e[1]));
+  el.innerHTML=entries.length?entries.map(([k,v])=>`<li><span>${esc(k)}</span><span class="v">${v}</span><span class="t"><i style="width:${(v/max*100).toFixed(1)}%"></i></span></li>`).join(""):`<li class="empty" style="display:block">Nothing recorded yet.</li>`;
+}
+function renderTotals(){
+  const all=sorted(),byT={},byL={};let tot=0;
+  all.forEach(r=>itemsOf(r).forEach(({type:t,qty:q})=>{const l=r.level||"No level selected";byT[t]=(byT[t]||0)+q;(byL[l]||(byL[l]={}))[t]=(byL[l][t]||0)+q;tot+=q}));
+  $("totPages").textContent=all.length;$("totTypes").textContent=tot;
+  bars($("byType"),byT);
+  const ord=[...options.level,"No level selected"],pos=k=>{const i=ord.indexOf(k);return i<0?ord.length-1.5:i};
+  const lv=Object.keys(byL).sort((a,b)=>pos(a)-pos(b));
+  $("byLevel").innerHTML=lv.length?lv.map((l,i)=>{const sum=Object.values(byL[l]).reduce((a,b)=>a+b,0);
+    return `<div class="lvl"><div class="lvlh"><span>${esc(l)}</span><span class="v">${sum}</span></div><ul class="bars" data-i="${i}"></ul></div>`}).join(""):`<p class="empty">Nothing recorded yet.</p>`;
+  lv.forEach((l,i)=>bars($("byLevel").querySelector(`ul[data-i="${i}"]`),byL[l]));
+}
+
+/* ---------- views ---------- */
+function show(v){
+  document.querySelectorAll(".view").forEach(s=>s.classList.toggle("on",s.id==="v-"+v));
+  document.querySelectorAll(".tabs button").forEach(b=>b.dataset.view===v?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current"));
+    if(v==="table")renderTable();if(v==="totals")renderTotals();if(v==="options")renderOptions();scrollTo(0,0);
+}
+document.querySelectorAll(".tabs button").forEach(b=>b.addEventListener("click",()=>show(b.dataset.view)));
+
+/* ---------- start ---------- */
+function firstFree(){let n=1;while(devices.has(n)&&hasData(devices.get(n)))n++;return n}
+lsLoad();applyOutbox();renderOptions();load(firstFree());renderTable();renderTotals();updateStatus();renderSync();
+if(mode==="sheet")sync().then(()=>{if(!dirty)load(firstFree())});
+if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost"))navigator.serviceWorker.register("sw.js").catch(()=>{});
+}
+</script>
+</body>
+</html>
